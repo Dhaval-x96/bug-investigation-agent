@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bugagent"
+version = "0.1.0"
+description = "An agent that investigates GitHub issues and reports the likely file, cause and fix."
+requires-python = ">=3.12"
+
+[project.scripts]
+bugagent = "bugagent.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

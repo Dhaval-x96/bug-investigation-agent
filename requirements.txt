@@ -1,0 +1,29 @@
+# Agent framework, tracing and evals
+langgraph>=1.2,<2
+langchain-anthropic>=1.7,<2
+langsmith>=0.16,<1
+anthropic>=2.16,<3
+
+# API, CLI, config, data models
+fastapi>=0.165
+uvicorn>=0.55
+typer>=0.29
+pydantic>=2.14,<3
+pydantic-settings>=2.16,<3
+python-dotenv>=1.2
+
+# GitHub and git
+PyGithub>=2.10,<3
+GitPython>=3.2,<4
+
+# Search: Postgres + pgvector, local embeddings
+psycopg2-binary>=2.9,<3
+pgvector>=0.5,<1
+sentence-transformers>=6.3,<7
+
+# Code parsing (AST chunking + find_callers)
+tree-sitter>=0.27,<1
+tree-sitter-language-pack>=1.28,<2
+
+# Dev
+pytest>=9.2
