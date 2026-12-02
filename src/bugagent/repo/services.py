@@ -1,11 +1,25 @@
 """Repo preparation and indexing. Plain code, no LLM."""
 
+import hashlib
+import logging
+import os
 from pathlib import Path
 from git import Repo
 
+import psycopg2
+from psycopg2.extras import execute_values
+from sentence_transformers import SentenceTransformer
+
+from bugagent.config import settings
 from bugagent.input.models import Issue
+from bugagent.repo.chunker import LANGUAGES, chunk_file
 from bugagent.repo.models import RepoWorkspace
 
+
+logger = logging.getLogger(__name__)
+
+SKIP_DIRS = {".git", "node_modules", "venv", ".venv", "__pycache__", "dist", "build", ".github"}
+SKIP_SUFFIXES = (".min.js",)  # minified bundles: one huge line, useless as a chunk
 
 class RepoManager:
     def __init__(self, repos_dir: Path):
@@ -30,8 +44,83 @@ class Indexer:
     Stores symbol_name / symbol_type on rag.chunks.
     """
 
-    def index(self, workspace: RepoWorkspace, only_files: list[str] | None = None) -> None:
-        raise NotImplementedError
+    def __init__(self, model: SentenceTransformer | None = None):
+        self.model = model or SentenceTransformer(settings.embedding_model)
+
+    def find_files(self, repo: Path) -> list[Path]:
+        """Paths (relative to the repo) of the code files we can chunk.
+
+        Skips SKIP_DIRS, minified bundles and symlinks, so nothing outside
+        the repo folder is ever read.
+        """
+        found: list[Path] = []
+        for root, dirs, files in os.walk(repo):
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+            for name in files:
+                path = Path(root) / name
+                if path.suffix not in LANGUAGES or name.endswith(SKIP_SUFFIXES):
+                    continue
+                if path.is_symlink():
+                    continue
+                found.append(path.relative_to(repo))
+        return sorted(found)
+
+    def index(self, workspace: RepoWorkspace) -> int:
+        """Chunk, embed and save every code file of the workspace.
+
+        Returns the number of chunks saved. Runs in one transaction: if any
+        step fails, nothing is saved and the error is raised.
+        """
+        conn = psycopg2.connect(settings.database_url)
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO rag.repo (git_url, status) VALUES (%s, 'INDEXING') "
+                    "RETURNING repo_id",
+                    (workspace.repo_url,),
+                )
+                repo_id = cur.fetchone()[0]
+
+                total = 0
+                for rel in self.find_files(workspace.local_path):
+                    chunks = chunk_file(workspace.local_path, rel)
+                    if not chunks:
+                        continue
+
+                    content = (workspace.local_path / rel).read_bytes()
+                    cur.execute(
+                        "INSERT INTO rag.files (repo_id, file_path, extension, content_hash) "
+                        "VALUES (%s, %s, %s, %s) RETURNING file_id",
+                        (repo_id, rel.as_posix(), rel.suffix.lstrip("."),
+                         hashlib.sha256(content).hexdigest()),
+                    )
+                    file_id = cur.fetchone()[0]
+
+                    rows = execute_values(
+                        cur,
+                        "INSERT INTO rag.chunks (file_id, chunk_text, chunk_index, start_line, "
+                        "end_line, symbol_name, symbol_type) VALUES %s RETURNING chunk_id",
+                        [(file_id, c.text, i, c.start_line, c.end_line, c.symbol_name, c.symbol_type)
+                         for i, c in enumerate(chunks)],
+                        fetch=True,
+                    )
+                    vectors = self.model.encode([c.text for c in chunks], batch_size=64)
+                    execute_values(
+                        cur,
+                        "INSERT INTO rag.embedding (chunk_id, embedding) VALUES %s",
+                        [(r[0], v.tolist()) for r, v in zip(rows, vectors)],
+                        template="(%s, %s::vector)",
+                    )
+                    total += len(chunks)
+
+                cur.execute(
+                    "UPDATE rag.repo SET status = 'DONE', indexed_commit = %s WHERE repo_id = %s",
+                    (workspace.commit, repo_id),
+                )
+            logger.info("Indexed %s at %s: %d chunks", workspace.repo_url, workspace.commit, total)
+            return total
+        finally:
+            conn.close()
 
 
 class IndexCache:
