@@ -1,6 +1,7 @@
 """Repo preparation and indexing. Plain code, no LLM."""
 
 from pathlib import Path
+from git import Repo
 
 from bugagent.input.models import Issue
 from bugagent.repo.models import RepoWorkspace
@@ -11,8 +12,15 @@ class RepoManager:
         self.repos_dir = repos_dir
 
     def prepare(self, issue: Issue) -> RepoWorkspace:
-        """Clone if missing, else fetch + checkout `issue.commit` (GitPython)."""
-        raise NotImplementedError
+        name = issue.repo_url.rstrip("/").removesuffix(".git").split("/")[-2:]
+        local_path = self.repos_dir / "__".join(name)
+        if local_path.exists():
+            repo = Repo(local_path)
+            repo.remotes.origin.fetch()
+        else:
+            repo = Repo.clone_from(issue.repo_url, local_path)
+        repo.git.checkout(issue.commit)
+        return RepoWorkspace(repo_url=issue.repo_url, commit=issue.commit, local_path=local_path)
 
 
 class Indexer:
