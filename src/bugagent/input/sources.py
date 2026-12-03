@@ -25,7 +25,7 @@ class GitHubIssueSource(IssueSource):
                 issue = repo.get_issue(ref.number)
                 if issue.pull_request is not None:
                     raise IssueNotFound(f"#{ref.number} is a PR, not an issue")
-                head = repo.get_branch(repo.default_branch).commit.sha
+                head = repo.get_commits(sha = repo.default_branch, until=issue.created_at)[0].sha
                 return Issue(
                     url=issue.html_url,
                     repo_url=ref.repo_url,
