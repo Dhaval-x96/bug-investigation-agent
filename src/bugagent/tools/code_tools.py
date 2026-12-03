@@ -13,17 +13,41 @@ from bugagent.tools.models import (
     GitLogOutput,
     ReadFileInput,
     ReadFileOutput,
+    SearchHit,
 )
 
+from bugagent.tools.search import find_repo_id, hybrid_search
+
+SNIPPET_LINES = 8
 
 class CodeTools:
     def __init__(self, workspace: RepoWorkspace):
         self.ws = workspace
 
     def code_search(self, inp: CodeSearchInput) -> CodeSearchOutput:
-        """Hybrid search (existing RAG) for this repo + commit."""
-        # rows = hybrid_search(repo_url, commit, inp.query, inp.top_k)
-        return CodeSearchOutput(error="not implemented")
+        """Hybrid search (vector + keyword, merged with RRF) for this repo + commit."""
+        try:
+            repo_id = find_repo_id(self.ws.repo_url, self.ws.commit)
+            if repo_id is None:
+                return CodeSearchOutput(error="Repo is not indexed at this commit. Run the indexer first.")
+            # fetch the full candidate list, then keep only top_k
+            rows = hybrid_search(repo_id, inp.query)[: inp.top_k]
+        except Exception as e:
+            return CodeSearchOutput(error=f"Search failed: {e}")
+
+        hits = []
+        for _chunk_id, path, symbol, start, end, text, score in rows:
+            snippet = "\n".join(text.splitlines()[:SNIPPET_LINES])
+            hits.append(
+                SearchHit(
+                    file_path=path,
+                    start_line=start,
+                    end_line=end, 
+                     function_name=symbol,
+                    score=score,
+                    snippet=strip_secrets(snippet),)
+                    )
+        return CodeSearchOutput(hits=hits)
 
     def read_file(self, inp: ReadFileInput) -> ReadFileOutput:
         try:

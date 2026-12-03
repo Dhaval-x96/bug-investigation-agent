@@ -107,3 +107,22 @@ def keyword_search(repo_id: str, query: str, limit: int = 30) -> list[tuple]:
             return cursor.fetchall()
     finally:
         conn.close()
+
+
+def find_repo_id(repo_url: str, commit: str) -> str | None:
+    """Return the repo_id indexed at this exact commit, or None if not indexed."""
+    conn = get_pg_connection()
+    try:
+        with conn, conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT repo_id FROM rag.repo
+                WHERE git_url = %s AND indexed_commit = %s AND status = 'DONE'
+                LIMIT 1
+                """,
+                (repo_url, commit),
+            )
+            row = cursor.fetchone()
+            return row[0] if row else None
+    finally:
+        conn.close()
