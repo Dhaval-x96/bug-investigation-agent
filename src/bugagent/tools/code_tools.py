@@ -1,5 +1,7 @@
 """Tool implementations. All read-only, all scoped to one RepoWorkspace."""
 
+from git import Repo
+
 from bugagent.config import settings
 from bugagent.guardrails.paths import PathNotAllowed, safe_repo_path
 from bugagent.guardrails.secrets import strip_secrets
@@ -7,6 +9,7 @@ from bugagent.repo.models import RepoWorkspace
 from bugagent.tools.models import (
     CodeSearchInput,
     CodeSearchOutput,
+    CommitInfo,
     FindCallersInput,
     FindCallersOutput,
     GitLogInput,
@@ -79,4 +82,28 @@ class CodeTools:
 
     def git_log(self, inp: GitLogInput) -> GitLogOutput:
         """Commits touching the file, only up to self.ws.commit (never the fix)."""
-        return GitLogOutput(error="not implemented")
+        try:
+            path = safe_repo_path(self.ws.local_path, inp.file_path)
+        except PathNotAllowed as e:
+            return GitLogOutput(error=str(e))
+        if not path.exists():
+            return GitLogOutput(error=f"File not found: {inp.file_path}")
+        try:
+            repo = Repo(self.ws.local_path)
+            # start from the issue's commit and walk back, so later fixes never show up
+            commits = repo.iter_commits(rev=self.ws.commit, paths=inp.file_path, max_count=inp.limit)
+            result = []
+            for c in commits:
+                stats = c.stats.files.get(inp.file_path, {})
+                result.append(
+                    CommitInfo(
+                        hash=c.hexsha[:10],
+                        date=c.committed_datetime.strftime("%Y-%m-%d"),
+                        message=strip_secrets(c.summary),
+                        lines_changed=stats.get("lines", 0),
+                    )
+                )
+        except Exception as e:
+            return GitLogOutput(error=f"git log failed: {e}")
+
+        return GitLogOutput(commits=result)
