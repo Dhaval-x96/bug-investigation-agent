@@ -2,7 +2,7 @@
 
 from bugagent.report.models import Evidence
 
-# files_read: file_path -> set of line numbers the agent saw via read_file / code_search
+# files_read: file_path -> set of line numbers the agent saw via read_file
 
 
 def filter_evidence(evidence: list[Evidence], files_read: dict[str, set[int]]) -> list[Evidence]:

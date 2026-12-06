@@ -6,6 +6,7 @@ from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 
 from bugagent.input.models import Issue
+from bugagent.report.models import InvestigationReport
 
 
 class AgentState(TypedDict):
@@ -18,3 +19,4 @@ class AgentState(TypedDict):
     cost_usd: float
     stop_reason: str | None
     validation_retries: int
+    report: InvestigationReport | None

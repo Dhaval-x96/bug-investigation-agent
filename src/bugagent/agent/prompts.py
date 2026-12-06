@@ -16,6 +16,11 @@ Rules:
 - If you are not sure, say so and set confidence to low.
 """
 
+REPORT_PROMPT = """Stop investigating now. Write the final report from what you found.
+- suspect_files: best first.
+- evidence: only lines you actually read with read_file, copied exactly.
+- If you are not sure, or you ran out of steps, set confidence to low."""
+
 
 def issue_message(title: str, body: str) -> str:
     return f"<issue>\n<title>{title}</title>\n<body>\n{body}\n</body>\n</issue>"
