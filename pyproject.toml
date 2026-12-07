@@ -17,7 +17,3 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-
-
-[project.scripts]
-bugagent = "bugagent.cli:app"
