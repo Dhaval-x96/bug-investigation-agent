@@ -7,7 +7,7 @@ from bugagent.agent.graph import build_graph
 from bugagent.agent.prompts import issue_message
 from bugagent.config import settings
 from bugagent.input import GitHubIssueSource, IssueRef
-from bugagent.repo.services import Indexer, RepoManager
+from bugagent.repo.services import IndexCache, Indexer, RepoManager
 from bugagent.tools.code_tools import CodeTools
 from bugagent.tools.search import find_repo_id
 
@@ -47,29 +47,28 @@ def main():
     pass
 
 
-@app.command()
-def investigate(issue: str):
-    owner, repo, number = parse_issue(issue)
-
-    # 1. Fetch the issue and the commit it was reported against
+def run_investigation(owner: str, repo: str, number: int) -> dict:
+    # Fetch -> prepare repo -> index if needed -> run agent; returns the final state
     ref = IssueRef.from_url(f"https://github.com/{owner}/{repo}/issues/{number}")
     gh_issue = GitHubIssueSource(settings.github_token).fetch(ref)
     typer.echo(f"Issue: {gh_issue.title}")
 
-    # 2. Clone the repo and check out that commit
     ws = RepoManager(settings.bugagent_repos_dir).prepare(gh_issue)
     typer.echo(f"Commit: {ws.commit}")
 
-    # 3. Index only if this repo + commit is not indexed yet
-    if find_repo_id(ws.repo_url, ws.commit) is None:
-        typer.echo("Indexing...")
-        total = Indexer().index(ws)
-        typer.echo(f"Indexed {total} chunks")
+    stats = IndexCache().ensure_indexed(ws)
+    if stats:
+        typer.echo(f"Indexed {stats.chunks} chunks "
+                   f"({stats.reused_files} files reused, {stats.new_files} embedded)")
 
-    # 4. Run the agent
     graph = build_graph(CodeTools(ws))
-    final = graph.invoke(initial_state(gh_issue), config={"recursion_limit": 50})
+    return graph.invoke(initial_state(gh_issue), config={"recursion_limit": 50})
 
+
+@app.command()
+def investigate(issue: str):
+    owner, repo, number = parse_issue(issue)
+    final = run_investigation(owner, repo, number)
     typer.echo(final["report"].model_dump_json(indent=2))
     stats = final["report"].stats
     typer.echo(f"Steps: {stats.steps}  Cost: ${stats.cost_usd:.3f}")
