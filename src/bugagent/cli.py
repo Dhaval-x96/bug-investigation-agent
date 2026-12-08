@@ -1,3 +1,4 @@
+from os import path
 import re
 
 import typer
@@ -10,6 +11,7 @@ from bugagent.input import GitHubIssueSource, IssueRef
 from bugagent.repo.services import IndexCache, Indexer, RepoManager
 from bugagent.tools.code_tools import CodeTools
 from bugagent.tools.search import find_repo_id
+from bugagent.report.markdown import save_report
 
 app = typer.Typer()
 
@@ -71,8 +73,10 @@ def investigate(issue: str):
     final = run_investigation(owner, repo, number)
     typer.echo(final["report"].model_dump_json(indent=2))
     stats = final["report"].stats
+    path = save_report(final["issue"], final["report"])
+    typer.echo(f"Report saved: {path}")
     typer.echo(f"Steps: {stats.steps}  Cost: ${stats.cost_usd:.3f}")
-
+    
 
 if __name__ == "__main__":
     app()
