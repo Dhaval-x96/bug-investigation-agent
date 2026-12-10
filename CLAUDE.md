@@ -6,10 +6,11 @@ Given a GitHub issue, an agent investigates the repo like a developer would and
 reports the likely file, the cause, the evidence it read, and a suggested fix.
 
 - **MVP input:** GitHub issues only. The log / Kafka pipeline comes later.
-- **MVP output:** a JSON `InvestigationReport` plus a LangSmith trace of every step.
+- **MVP output:** a JSON `InvestigationReport`, the same report as a Markdown file in
+  `reports/`, plus a LangSmith trace of every step.
 - **Not in MVP:** patches, Docker test runs, PRs, a UI.
 
-Full design: `docs/hld.md`, `docs/lld.md`, `docs/flow.md`.
+Full design: `docs/hld.md`, `docs/lld.md`, `docs/flow.md`. Eval numbers: `docs/eval-results.md`.
 
 ## Stack
 
@@ -31,20 +32,29 @@ bug-investigation-agent/
 ├── docs/
 │   ├── hld.md            # high level design + decisions
 │   ├── lld.md            # classes, tools, tables, failure handling
-│   └── flow.md           # step-by-step flow of one investigation
+│   ├── flow.md           # step-by-step flow of one investigation
+│   └── eval-results.md   # eval numbers and known issues
 ├── db/
 │   └── migrations/
-│       └── 001_agent_schema.sql
+│       └── 001_agent_schema.sql   # creates every table (rag.* and agent.*)
+├── evals/
+│   ├── issues.jsonl      # 50 issues with their fix commit, files and functions
+│   ├── pydantic.jsonl    # the pydantic rows only
+│   ├── pytest.jsonl      # the pytest rows only
+│   ├── run_eval.py       # runs the agent on a dataset and scores it
+│   └── baseline.py       # search only, no LLM
+├── reports/              # Markdown reports, git-ignored
 ├── src/bugagent/
 │   ├── cli.py            # `bugagent investigate <issue-url>`
 │   ├── config.py         # settings + limits (steps, tokens, cost)
-│   ├── input/            # 1. IssueRef, Issue, IssueSource, GitHubIssueSource, EvalIssueSource
-│   ├── repo/             # 2. RepoWorkspace, RepoManager, Indexer, IndexCache
-│   ├── tools/            # 3. code_search, read_file, find_callers, git_log
+│   ├── db.py             # Postgres connection
+│   ├── input/            # 1. IssueRef, Issue, IssueSource, GitHubIssueSource
+│   ├── repo/             # 2. RepoWorkspace, RepoManager, chunker, Indexer, IndexCache
+│   ├── tools/            # 3. code_search, read_file, find_callers, git_log, hybrid search
 │   ├── agent/            # 4. LangGraph state, nodes, routing, prompt
-│   ├── report/           # 5. InvestigationReport
-│   ├── eval/             # 6. EvalCase, dataset builder, evaluators, baseline
-│   └── guardrails/       # path checks, secret stripping, evidence check
+│   ├── report/           # 5. InvestigationReport, Markdown renderer
+│   ├── eval/             # 6. EvalCase, evaluators; dataset builder and baseline are stubs
+│   └── guardrails/       # path checks, secret stripping, evidence check, fix check
 └── tests/
 ```
 
@@ -63,7 +73,7 @@ Module order follows the flow: input → repo → tools → agent → report →
    reaches the LLM.
 5. **Limits.** 15 steps, a token budget, a cost budget, and a timeout per tool call.
 6. **No fake evidence.** Every evidence snippet in the report must match code the
-   agent actually read; otherwise it is dropped.
+   agent actually read; otherwise it is dropped. Suggested code edits get the same check.
 7. **Nothing goes out without approval.** GitHub comments or PRs only after human
    approval, in a later phase.
 
@@ -73,6 +83,6 @@ Module order follows the flow: input → repo → tools → agent → report →
 - Tools never raise to the agent: errors go back inside the output (`error` field).
 - Fixed steps (clone, index) are plain code; only the investigation uses the LLM.
 - LLM provider, tools and input source sit behind interfaces.
-- Eval: never let the agent see the fix. Checkout the commit before the fix and
-  limit `git_log` to history up to that commit.
+- Eval: never let the agent see the fix. Checkout the last commit before the issue
+  was opened and limit `git_log` to history up to that commit.
 - Report numbers in the README only after actually running the eval.

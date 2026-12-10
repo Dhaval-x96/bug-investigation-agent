@@ -225,13 +225,8 @@ Created by the migration. Nothing writes to it yet.
 
 ### Migration
 
-`db/migrations/001_agent_schema.sql` does two things:
-
-- adds `rag.repo.indexed_commit`, `rag.files.content_hash`,
-  `rag.chunks.symbol_name` and `rag.chunks.symbol_type`,
-- creates `agent.investigation`.
-
-It does not create the four `rag` tables. They must already exist in the database.
+`db/migrations/001_agent_schema.sql` creates the pgvector extension and all
+five tables. It is safe to run again: it only creates what is missing.
 
 ## Failure handling
 
