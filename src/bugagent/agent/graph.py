@@ -19,6 +19,7 @@ from bugagent.tools.models import (
     GitLogInput,
     ReadFileInput,
 )
+from bugagent.guardrails.fix_changes import filter_fix_changes
 
 # USD per million tokens (Claude Sonnet 5.5)
 INPUT_PRICE_PER_MTOK = 2.0
@@ -178,6 +179,9 @@ def build_graph(code_tools: CodeTools):
         else:
             report.status = "ok"
             report.evidence = filter_evidence(report.evidence, state["files_read"])
+            report.fix_changes = filter_fix_changes(
+                report.fix_changes, state["files_read"], code_tools.ws.local_path
+            )
             if stop_reason != "done":
                 report.confidence = "low"
 
