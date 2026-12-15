@@ -6,3 +6,5 @@ __pycache__/
 reports/
 .pytest_cache/
 *.egg-info/
+scratch_*.py
+.repos/
