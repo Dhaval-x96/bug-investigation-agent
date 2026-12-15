@@ -55,6 +55,8 @@ class FixResult(BaseModel):
     test_path: str | None = None
     test_code: str | None = None
     patch: str = ""  # source changes only, unified diff
+    new_contents: dict[str, str] = {}  # changed source file -> full new content, for verify
+    regression_tests: str = ""  # pytest args the agent chose for old tests
     files_changed: list[str] = []
     outside_report: list[str] = []  # changed files the report did not name: lower confidence
     attempts: int = 0

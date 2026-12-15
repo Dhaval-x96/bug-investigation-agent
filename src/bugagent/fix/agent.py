@@ -119,6 +119,7 @@ class FixSession:
         self.after_output = ""
         self.originals: dict[str, str] = {}  # source file -> content before this attempt's edits
         self.patch = ""
+        self.new_contents: dict[str, str] = {}
         self.files_changed: list[str] = []
         self.regressions: list[str] = []
         self.done = False
@@ -239,6 +240,7 @@ class FixSession:
         broken_run = rr.exit_code not in (0, 1)
 
         self.patch = self._diff()
+        self.new_contents = {p: self.fc.read(p) or "" for p in self.originals}
         self.files_changed = sorted(self.originals)
         self.notes = a.notes
         self.after_output = _tail(r)
@@ -387,6 +389,8 @@ def run_fix(issue: Issue, report: InvestigationReport, setup: SetupResult) -> Fi
         test_path=session.test_path,
         test_code=session.test_code,
         patch=session.patch,
+        new_contents=session.new_contents,
+        regression_tests=session.regression_args,
         files_changed=session.files_changed,
         outside_report=[f for f in session.files_changed if f not in session.suspects],
         attempts=session.attempt if session.phase == "fix" else 0,
